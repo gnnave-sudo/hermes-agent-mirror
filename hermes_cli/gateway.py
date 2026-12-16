@@ -4522,10 +4522,24 @@ def _runtime_health_lines() -> list[str]:
 
     gateway_state = state.get("gateway_state")
     exit_reason = state.get("exit_reason")
+
+    def _entry_is_current(pdata: dict) -> bool:
+        """True when the entry was stamped by the process the snapshot records, or carries no writer
+        stamps at all (legacy/hand-written: provenance unknown, keep rendering). A stamp naming a
+        DIFFERENT process is a previous boot's verdict: the startup prune keeps unscoped entries on
+        purpose (they are overwritten by their own boot events), but a platform disabled since the
+        stamp never fires one, so it would be re-printed on every boot forever. Same filter the HTTP
+        reader applies in gateway.status_report.payload._own_platforms."""
+        writer_pid = pdata.get("writer_pid")
+        if writer_pid is None:
+            return True
+        return (writer_pid == state.get("pid")
+                and pdata.get("writer_start_time") == state.get("start_time"))
+
     lines = [
         f"⚠ {platform}: {pdata.get('error_message') or 'unknown error'}"
         for platform, pdata in (state.get("platforms", {}) or {}).items()
-        if pdata.get("state") == "fatal"
+        if pdata.get("state") == "fatal" and _entry_is_current(pdata)
     ]
 
     # A live-claiming snapshot can outlive an ungracefully killed gateway (taskkill /F, OOM). Past
