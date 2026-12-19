@@ -1403,6 +1403,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Resolved once when the agent's prompt is first built; missing/disabled names warn and
         # skip; HERMES_IGNORE_RULES suppresses the list like the other auto-injected context.
         "auto_load": [],
+        # Turn gate: {match: <regex>, skill: <name>, action: block|flag} rules. A typed user
+        # message matching `match` whose `skill` is not loaded this session (no skill_view call,
+        # not in auto_load) vetoes the turn (block) or injects a load reminder into the turn's
+        # user-message context (flag, the default). Code-gates a prompt-text skill discipline.
+        "required_load": [],
         # Substitute ${HERMES_SKILL_DIR} / ${HERMES_SESSION_ID} in SKILL.md content.
         "template_vars": True,
         # Pre-execute !`cmd` snippets in SKILL.md, inlining stdout (dates, git state...). Off:
