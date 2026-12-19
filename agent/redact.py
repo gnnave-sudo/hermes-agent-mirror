@@ -1480,6 +1480,32 @@ def _redact_phone(m):
     return phone[:keep] + "****" + phone[-keep:]
 
 
+def redact_sensitive_text_with_status(
+    text: str | None, *, force: bool = False, code_file: bool = False,
+    file_read: bool = False, secret_file: bool = False,
+    redact_url_credentials: bool = False, keep_phone_numbers: bool = False,
+) -> tuple[str | None, bool]:
+    """Like :func:`redact_sensitive_text`, but also reports whether the payload was
+    rewritten: ``(redacted, mutated)`` with ``mutated`` True iff the redaction
+    changed the text. Consumers that must tell a rewritten payload from a raw one
+    (audit trails, replay checks, diff tooling) use this instead of comparing
+    strings themselves. A mutation also logs one INFO line carrying only the two
+    lengths — never the content — so operators see silent rewrites in the log;
+    the message holds no secret, so the redacting formatter cannot recurse on it."""
+    if text is None:
+        return None, False
+    original = text if isinstance(text, str) else str(text)
+    redacted = redact_sensitive_text(
+        original, force=force, code_file=code_file, file_read=file_read,
+        secret_file=secret_file, redact_url_credentials=redact_url_credentials,
+        keep_phone_numbers=keep_phone_numbers,
+    )
+    mutated = redacted != original
+    if mutated:
+        logger.info("redaction mutated payload (%d -> %d chars)", len(original), len(redacted))
+    return redacted, mutated
+
+
 def redact_sensitive_text(text: str, *, force: bool = False, code_file: bool = False,
                           file_read: bool = False, secret_file: bool = False,
                           redact_url_credentials: bool = False, keep_phone_numbers: bool = False) -> str:
