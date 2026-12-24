@@ -791,6 +791,12 @@ def bot_chat_message(job: dict, content: str) -> str:
     )
 
 
+# Budget for the no_agent inline Bot Chat settle wait: the owner settles in seconds
+# (chief-of-staff's Dec 13-19 runs), so the bound caps the inline delivery path
+# without stranding a fast settle as ``queued`` forever.
+_NO_AGENT_SETTLE_TIMEOUT_SECONDS = 120
+
+
 def _deliver_to_bot_chat(job: dict, content: str, profile: str, *,
                          for_failure: bool = False) -> Optional[str]:
     """Admit job output to the target profile's authority as a real inbound Bot Chat turn.
@@ -807,7 +813,8 @@ def _deliver_to_bot_chat(job: dict, content: str, profile: str, *,
     from hermes_constants import get_hermes_home
     from hermes_cli.profiles import get_profile_dir
     from bots.live_delivery import (
-        deliver_to_live_owner, find_canonical_live_owner, read_delivery_result,
+        await_delivery, deliver_to_live_owner, find_canonical_live_owner,
+        read_delivery_result,
     )
     from cron.bot_chat_legacy import deferrable_failure, park
 
@@ -859,6 +866,13 @@ def _deliver_to_bot_chat(job: dict, content: str, profile: str, *,
         if (receipt["message"] != message
                 or receipt.get("notification_category", "result") != ("diagnostic" if for_failure else "result")):
             raise ValueError("delivery id already belongs to a different payload")
+        if job.get("no_agent") and receipt["status"] in ("queued", "claimed"):
+            # Inline (no_agent) delivery: no drain terminalizes the receipt, so the
+            # sender waits a bounded budget for the owner's settle before booking;
+            # a lapse keeps the queued handling below (never resend, receipt kept).
+            awaited = await_delivery(home, key, _NO_AGENT_SETTLE_TIMEOUT_SECONDS)
+            if awaited is not None:
+                receipt = awaited
         status = receipt["status"]
         receipts = job.setdefault("_bot_chat_delivery_receipts", {})
         receipts[target] = {"status": status, "delivery_id": key}
